@@ -55,7 +55,10 @@ public final class KnockoutManager {
         player.setHealth(KNOCKOUT_HEALTH);
         // Set the crawl/swimming pose once on entering knockout. Re-applying it
         // every tick fights vanilla's pose updates and causes visible jitter.
-        player.setSwimming(true);
+        // Pose.SWIMMING with the swimming flag OFF is the vanilla ground-crawl
+        // pose. Setting the swimming flag ON makes the renderer rotate the
+        // whole player as if actually swimming in water.
+        player.setSwimming(false);
         player.setPose(Pose.SWIMMING);
         player.setSprinting(false);
         player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 2, false, false, true));
