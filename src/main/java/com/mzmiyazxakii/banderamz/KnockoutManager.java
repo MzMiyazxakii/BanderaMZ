@@ -2,12 +2,12 @@ package com.mzmiyazxakii.banderamz;
 
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.living.LivingHealEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.entity.item.ItemTossEvent;
@@ -25,10 +25,12 @@ public final class KnockoutManager {
     private static final int KNOCKOUT_TICKS = 60 * 20;
     private static final int REVIVE_TICKS = 5 * 20;
     private static final int SUICIDE_TICKS = 3 * 20;
-    private static final float KNOCKOUT_HEALTH = 10.0F;
+    private static final int SUICIDE_HEARTBEAT_TIMEOUT = 5;
+    private static final float KNOCKOUT_HEALTH = 1.0F;
 
     private static final Map<UUID, Knockout> KNOCKED = new HashMap<>();
     private static final Map<UUID, Integer> SUICIDE_HOLD = new HashMap<>();
+    private static final Map<UUID, Long> SUICIDE_HEARTBEAT = new HashMap<>();
 
     private KnockoutManager() {}
 
@@ -50,7 +52,9 @@ public final class KnockoutManager {
         if (player.getHealth() > event.getAmount()) return;
 
         event.setCanceled(true);
-        player.setHealth(Math.min(KNOCKOUT_HEALTH, player.getMaxHealth()));
+        player.setHealth(KNOCKOUT_HEALTH);
+        // Set the crawl/swimming pose once on entering knockout. Re-applying it
+        // every tick fights vanilla's pose updates and causes visible jitter.
         player.setSwimming(true);
         player.setPose(Pose.SWIMMING);
         player.setSprinting(false);
@@ -58,6 +62,13 @@ public final class KnockoutManager {
         KNOCKED.put(player.getUUID(), new Knockout());
         KnockoutNetwork.sendState(player, true, 60);
         player.displayClientMessage(Component.literal("Вы в тяжёлом состоянии."), true);
+    }
+
+    @SubscribeEvent
+    public static void onKnockedHeal(LivingHealEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && KNOCKED.containsKey(player.getUUID())) {
+            event.setCanceled(true);
+        }
     }
 
     @SubscribeEvent
@@ -86,6 +97,7 @@ public final class KnockoutManager {
         UUID id = event.getEntity().getUUID();
         KNOCKED.remove(id);
         SUICIDE_HOLD.remove(id);
+        SUICIDE_HEARTBEAT.remove(id);
         for (Knockout data : KNOCKED.values()) {
             if (id.equals(data.helper)) {
                 data.helper = null;
@@ -95,30 +107,38 @@ public final class KnockoutManager {
     }
 
     public static void setSuicideKey(ServerPlayer player, boolean held) {
-        if (!KNOCKED.containsKey(player.getUUID())) {
-            SUICIDE_HOLD.remove(player.getUUID());
+        UUID id = player.getUUID();
+        if (!KNOCKED.containsKey(id) || !held) {
+            SUICIDE_HOLD.remove(id);
+            SUICIDE_HEARTBEAT.remove(id);
             return;
         }
-        if (held) SUICIDE_HOLD.putIfAbsent(player.getUUID(), 0);
-        else SUICIDE_HOLD.remove(player.getUUID());
+
+        // The client sends a small heartbeat while Q remains physically held.
+        // A dropped packet cannot reset the counter; a real release or timeout can.
+        SUICIDE_HOLD.putIfAbsent(id, 0);
+        SUICIDE_HEARTBEAT.put(id, player.serverLevel().getGameTime());
     }
 
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         MinecraftServer server = event.getServer();
+        long gameTime = server.overworld().getGameTime();
         Iterator<Map.Entry<UUID, Knockout>> iterator = KNOCKED.entrySet().iterator();
         while (iterator.hasNext()) {
             Map.Entry<UUID, Knockout> entry = iterator.next();
             ServerPlayer victim = server.getPlayerList().getPlayer(entry.getKey());
             if (victim == null) {
                 iterator.remove();
+                SUICIDE_HOLD.remove(entry.getKey());
+                SUICIDE_HEARTBEAT.remove(entry.getKey());
                 continue;
             }
 
             Knockout data = entry.getValue();
-            victim.setSwimming(true);
-            victim.setPose(Pose.SWIMMING);
+            // Do not force the pose every tick: vanilla can keep the swimming
+            // crawl pose itself after the one-time transition above.
             victim.setSprinting(false);
             if (!victim.hasEffect(MobEffects.MOVEMENT_SLOWDOWN)
                     || victim.getEffect(MobEffects.MOVEMENT_SLOWDOWN).getDuration() < 30) {
@@ -126,15 +146,22 @@ public final class KnockoutManager {
             }
 
             Integer held = SUICIDE_HOLD.get(victim.getUUID());
+            Long heartbeat = SUICIDE_HEARTBEAT.get(victim.getUUID());
             if (held != null) {
-                int next = held + 1;
-                SUICIDE_HOLD.put(victim.getUUID(), next);
-                if (next >= SUICIDE_TICKS) {
+                if (heartbeat == null || gameTime - heartbeat > SUICIDE_HEARTBEAT_TIMEOUT) {
                     SUICIDE_HOLD.remove(victim.getUUID());
-                    iterator.remove();
-                    KnockoutNetwork.sendState(victim, false, 0);
-                    victim.kill();
-                    continue;
+                    SUICIDE_HEARTBEAT.remove(victim.getUUID());
+                } else {
+                    int next = held + 1;
+                    SUICIDE_HOLD.put(victim.getUUID(), next);
+                    if (next >= SUICIDE_TICKS) {
+                        SUICIDE_HOLD.remove(victim.getUUID());
+                        SUICIDE_HEARTBEAT.remove(victim.getUUID());
+                        iterator.remove();
+                        KnockoutNetwork.sendState(victim, false, 0);
+                        victim.kill();
+                        continue;
+                    }
                 }
             }
 
@@ -152,6 +179,7 @@ public final class KnockoutManager {
                         victim.setPose(Pose.STANDING);
                         iterator.remove();
                         SUICIDE_HOLD.remove(victim.getUUID());
+                        SUICIDE_HEARTBEAT.remove(victim.getUUID());
                         KnockoutNetwork.sendState(victim, false, 0);
                         continue;
                     }
@@ -171,6 +199,7 @@ public final class KnockoutManager {
             if (data.remaining <= 0) {
                 iterator.remove();
                 SUICIDE_HOLD.remove(victim.getUUID());
+                SUICIDE_HEARTBEAT.remove(victim.getUUID());
                 KnockoutNetwork.sendState(victim, false, 0);
                 victim.kill();
             }
