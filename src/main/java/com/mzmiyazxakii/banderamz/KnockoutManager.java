@@ -51,6 +51,7 @@ public final class KnockoutManager {
 
         event.setCanceled(true);
         player.setHealth(Math.min(KNOCKOUT_HEALTH, player.getMaxHealth()));
+        player.setSwimming(true);
         player.setPose(Pose.SWIMMING);
         player.setSprinting(false);
         player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 2, false, false, true));
@@ -116,6 +117,7 @@ public final class KnockoutManager {
             }
 
             Knockout data = entry.getValue();
+            victim.setSwimming(true);
             victim.setPose(Pose.SWIMMING);
             victim.setSprinting(false);
             if (!victim.hasEffect(MobEffects.MOVEMENT_SLOWDOWN)
@@ -146,6 +148,7 @@ public final class KnockoutManager {
                         victim.sendSystemMessage(Component.literal("Вас подняли."));
                         victim.setHealth(KNOCKOUT_HEALTH);
                         victim.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+                        victim.setSwimming(false);
                         victim.setPose(Pose.STANDING);
                         iterator.remove();
                         SUICIDE_HOLD.remove(victim.getUUID());
