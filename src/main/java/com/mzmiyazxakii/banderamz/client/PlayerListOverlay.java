@@ -18,15 +18,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Custom BanderaMZ player list with an individual banner for each main player.
+ * Compact player list. Each online player occupies one banner-sized row.
  */
 @Mod.EventBusSubscriber(modid = BanderaMZ.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class PlayerListOverlay {
-    private static final int MAX_CARD_WIDTH = 380;
-    private static final int CARD_GAP = 5;
+    // The panel follows the banner's native dimensions instead of stretching it
+    // across a large, mostly empty rectangle.
+    private static final int ROW_WIDTH = 164;
+    private static final int ROW_HEIGHT = 29;
+    private static final int ROW_GAP = 2;
     private static final int MAX_VISIBLE = 8;
-    private static final int BANNER_TEXTURE_WIDTH = 164;
-    private static final int BANNER_TEXTURE_HEIGHT = 29;
 
     private static final ResourceLocation BANNER_EMO =
             new ResourceLocation(BanderaMZ.MOD_ID, "textures/banner_emo.png");
@@ -57,76 +58,79 @@ public final class PlayerListOverlay {
         int screenWidth = minecraft.getWindow().getGuiScaledWidth();
         int screenHeight = minecraft.getWindow().getGuiScaledHeight();
 
-        int cardWidth = Math.min(MAX_CARD_WIDTH, Math.max(220, screenWidth - 16));
-        int bannerWidth = Math.max(100, cardWidth - 140);
-        int bannerHeight = Math.round((float) bannerWidth * BANNER_TEXTURE_HEIGHT / BANNER_TEXTURE_WIDTH);
-        int cardHeight = Math.max(48, bannerHeight + 14);
-        int maxVisibleByHeight = Math.max(1, (screenHeight - 24 + CARD_GAP) / (cardHeight + CARD_GAP));
-        int visibleLimit = Math.min(MAX_VISIBLE, maxVisibleByHeight);
-        int count = Math.min(players.size(), visibleLimit);
-        int panelHeight = count == 0 ? 34 : count * cardHeight + (count - 1) * CARD_GAP;
-        int left = (screenWidth - cardWidth) / 2;
+        int rowWidth = Math.min(ROW_WIDTH, screenWidth - 8);
+        int rowHeight = ROW_HEIGHT;
+        int maxVisibleByHeight = Math.max(1,
+                (screenHeight - 16 + ROW_GAP) / (rowHeight + ROW_GAP));
+        int count = Math.min(players.size(), Math.min(MAX_VISIBLE, maxVisibleByHeight));
+        int panelHeight = count == 0 ? ROW_HEIGHT : count * rowHeight + (count - 1) * ROW_GAP;
+        int left = (screenWidth - rowWidth) / 2;
         int top = Math.max(8, (screenHeight - panelHeight) / 2);
 
         if (players.isEmpty()) {
-            drawEmptyState(gui, left, top, cardWidth);
+            gui.fill(left, top, left + rowWidth, top + rowHeight, 0xE8101014);
+            gui.drawString(minecraft.font, "No players online", left + 6, top + 10, 0xFFB8B3C0, false);
             return;
         }
 
+        // One row per online player: the four personal banners are never tiled
+        // or repeated to fill a larger panel.
         for (int i = 0; i < count; i++) {
-            drawPlayerCard(gui, minecraft, players.get(i), left, top + i * (cardHeight + CARD_GAP),
-                    cardWidth, cardHeight, bannerWidth, bannerHeight);
+            drawPlayerRow(gui, minecraft, players.get(i), left,
+                    top + i * (rowHeight + ROW_GAP), rowWidth, rowHeight);
         }
 
         if (players.size() > count) {
             String more = "+" + (players.size() - count);
             gui.drawString(minecraft.font, more,
-                    left + cardWidth - minecraft.font.width(more) - 7,
-                    Math.max(2, top - 12), 0xFFB8B8C8, false);
+                    left + rowWidth - minecraft.font.width(more),
+                    Math.max(2, top - 10), 0xFFB8B8C8, false);
         }
     }
 
-    private static void drawPlayerCard(GuiGraphics gui, Minecraft minecraft, PlayerInfo player,
-                                       int x, int y, int cardWidth, int cardHeight,
-                                       int bannerWidth, int bannerHeight) {
-        gui.fill(x, y, x + cardWidth, y + cardHeight, 0xE8101014);
-        gui.fill(x, y, x + cardWidth, y + 1, 0xFF686477);
-        gui.fill(x, y + cardHeight - 1, x + cardWidth, y + cardHeight, 0xFF34323D);
-        gui.fill(x, y, x + 2, y + cardHeight, 0xFF777184);
-
+    private static void drawPlayerRow(GuiGraphics gui, Minecraft minecraft, PlayerInfo player,
+                                      int x, int y, int width, int height) {
         String name = player.getProfile().getName();
         ResourceLocation banner = bannerFor(name);
+
         if (banner != null) {
-            int bannerX = x + cardWidth - bannerWidth - 8;
-            int bannerY = y + (cardHeight - bannerHeight) / 2;
             RenderSystem.enableBlend();
-            gui.blit(banner, bannerX, bannerY, 0.0F, 0.0F,
-                    bannerWidth, bannerHeight, BANNER_TEXTURE_WIDTH, BANNER_TEXTURE_HEIGHT);
+            gui.blit(banner, x, y, 0.0F, 0.0F, width, height, ROW_WIDTH, ROW_HEIGHT);
             RenderSystem.disableBlend();
         } else {
-            gui.fill(x + 40, y + cardHeight - 8, x + cardWidth - 8, y + cardHeight - 7, 0xFF393640);
+            gui.fill(x, y, x + width, y + height, 0xE8101018);
+            gui.fill(x, y, x + width, y + 1, 0xFF514D5D);
+            gui.fill(x, y + height - 1, x + width, y + height, 0xFF302D38);
         }
 
-        // Player skin face (base layer + hat layer).
+        // Small skin face at the left edge.
         ResourceLocation skin = player.getSkinLocation();
         RenderSystem.enableBlend();
-        gui.blit(skin, x + 7, y + (cardHeight - 24) / 2, 8, 8, 8, 8, 64, 64);
-        gui.blit(skin, x + 7, y + (cardHeight - 24) / 2, 40, 8, 8, 8, 64, 64);
+        gui.blit(skin, x + 3, y + (height - 16) / 2, 8, 8, 8, 8, 64, 64);
+        gui.blit(skin, x + 3, y + (height - 16) / 2, 40, 8, 8, 8, 64, 64);
         RenderSystem.disableBlend();
 
         int nameColor = PlayerNameColors.colorForName(name);
         if (nameColor == -1) {
             nameColor = 0xFFF2F0F5;
         }
-        gui.drawString(minecraft.font, Component.literal(name),
-                x + 40, y + 8, nameColor, false);
 
-        String latency = player.getLatency() + " ms";
+        String latency = player.getLatency() + "ms";
         int latencyColor = player.getLatency() < 100 ? 0xFF8FD69A
                 : player.getLatency() < 250 ? 0xFFE7CB79 : 0xFFE58B8B;
-        gui.drawString(minecraft.font, latency,
-                x + cardWidth - minecraft.font.width(latency) - 8,
-                y + 8, latencyColor, false);
+        int latencyX = x + width - minecraft.font.width(latency) - 3;
+        int nameX = x + 22;
+        int availableNameWidth = Math.max(0, latencyX - nameX - 3);
+        Component displayName = Component.literal(name);
+        while (minecraft.font.width(displayName) > availableNameWidth && name.length() > 1) {
+            name = name.substring(0, name.length() - 1);
+            displayName = Component.literal(name + "…");
+        }
+
+        gui.drawString(minecraft.font, displayName, nameX,
+                y + (height - 8) / 2, nameColor, true);
+        gui.drawString(minecraft.font, latency, latencyX,
+                y + (height - 8) / 2, latencyColor, true);
     }
 
     private static ResourceLocation bannerFor(String playerName) {
@@ -135,12 +139,5 @@ public final class PlayerListOverlay {
         if (playerName.equalsIgnoreCase("Scredstorm")) return BANNER_MONEY;
         if (playerName.equalsIgnoreCase("PuffyKitten9314")) return BANNER_VK;
         return null;
-    }
-
-    private static void drawEmptyState(GuiGraphics gui, int x, int y, int width) {
-        gui.fill(x, y, x + width, y + 34, 0xE8101014);
-        gui.fill(x, y, x + width, y + 1, 0xFF686477);
-        gui.drawString(Minecraft.getInstance().font, "No players online",
-                x + 10, y + 12, 0xFFB8B3C0, false);
     }
 }
