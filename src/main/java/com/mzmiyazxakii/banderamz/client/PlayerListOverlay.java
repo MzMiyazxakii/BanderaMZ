@@ -106,7 +106,7 @@ public final class PlayerListOverlay {
         // Small skin face at the left edge.
         ResourceLocation skin = player.getSkinLocation();
         RenderSystem.enableBlend();
-        gui.blit(skin, x + 3, y + (height - 16) / 2, 8, 8, 8, 8, 64, 64);
+        gui.blit(skin, x + 3, y + 2, 8, 8, 8, 8, 64, 64);
         gui.blit(skin, x + 3, y + (height - 16) / 2, 40, 8, 8, 8, 64, 64);
         RenderSystem.disableBlend();
 
@@ -118,19 +118,32 @@ public final class PlayerListOverlay {
         String latency = player.getLatency() + "ms";
         int latencyColor = player.getLatency() < 100 ? 0xFF8FD69A
                 : player.getLatency() < 250 ? 0xFFE7CB79 : 0xFFE58B8B;
+        int textY = y + height - 10;
         int latencyX = x + width - minecraft.font.width(latency) - 3;
-        int nameX = x + 22;
-        int availableNameWidth = Math.max(0, latencyX - nameX - 3);
+        int nameX = x + 3;
+        int availableNameWidth = Math.max(0, latencyX - nameX - 5);
         Component displayName = Component.literal(name);
         while (minecraft.font.width(displayName) > availableNameWidth && name.length() > 1) {
             name = name.substring(0, name.length() - 1);
             displayName = Component.literal(name + "…");
         }
 
-        gui.drawString(minecraft.font, displayName, nameX,
-                y + (height - 8) / 2, nameColor, true);
-        gui.drawString(minecraft.font, latency, latencyX,
-                y + (height - 8) / 2, latencyColor, true);
+        // Draw an actual one-pixel black outline around both text labels.
+        drawOutlinedString(gui, minecraft, displayName, nameX, textY, nameColor);
+        drawOutlinedString(gui, minecraft, Component.literal(latency), latencyX, textY, latencyColor);
+    }
+
+    private static void drawOutlinedString(GuiGraphics gui, Minecraft minecraft,
+                                           Component text, int x, int y, int color) {
+        for (int offsetX = -1; offsetX <= 1; offsetX++) {
+            for (int offsetY = -1; offsetY <= 1; offsetY++) {
+                if (offsetX == 0 && offsetY == 0) continue;
+                gui.drawString(minecraft.font, text, x + offsetX, y + offsetY, 0xFF000000, false);
+            }
+        }
+        gui.drawString(minecraft.font, text, x, y, color, false);
+    }
+
     }
 
     private static ResourceLocation bannerFor(String playerName) {
