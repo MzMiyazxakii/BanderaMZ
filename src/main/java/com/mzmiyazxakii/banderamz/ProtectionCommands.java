@@ -38,11 +38,11 @@ public final class ProtectionCommands {
         dispatcher.register(Commands.literal("bmz")
             .then(Commands.literal("pvp")
                 .then(Commands.literal("on").executes(ctx -> setPvp(ctx.getSource(), true)))
-                .then(Commands.literal("off").executes(ctx -> setPvp(ctx.getSource(), false))
+                .then(Commands.literal("off").executes(ctx -> setPvp(ctx.getSource(), false)))
             )
             .then(Commands.literal("lockdown")
                 .then(Commands.literal("on").executes(ctx -> setLockdown(ctx.getSource(), true)))
-                .then(Commands.literal("off").executes(ctx -> setLockdown(ctx.getSource(), false))
+                .then(Commands.literal("off").executes(ctx -> setLockdown(ctx.getSource(), false)))
             )
             .then(Commands.literal("status").executes(ctx -> showStatus(ctx.getSource())))
         );
