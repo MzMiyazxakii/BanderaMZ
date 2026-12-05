@@ -31,12 +31,16 @@ public final class KnockoutOverlay {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.getConnection() == null) return;
+
         boolean down = knocked
                 && GLFW.glfwGetKey(mc.getWindow().getWindow(), GLFW.GLFW_KEY_Q) == GLFW.GLFW_PRESS;
-        if (down != lastQ) {
-            lastQ = down;
+
+        // Send a heartbeat every tick while held. This makes the server-side
+        // 3-second hold independent of a single press packet being lost.
+        if (down || down != lastQ) {
             KnockoutNetwork.sendSuicideKey(down);
         }
+        lastQ = down;
     }
 
     @SubscribeEvent
