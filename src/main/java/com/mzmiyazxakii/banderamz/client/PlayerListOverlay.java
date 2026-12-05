@@ -144,8 +144,6 @@ public final class PlayerListOverlay {
         gui.drawString(minecraft.font, text, x, y, color, false);
     }
 
-    }
-
     private static ResourceLocation bannerFor(String playerName) {
         if (playerName.equalsIgnoreCase("zxcg0t1a")) return BANNER_EMO;
         if (playerName.equalsIgnoreCase("MiYaZakii__")) return BANNER_HWS;
