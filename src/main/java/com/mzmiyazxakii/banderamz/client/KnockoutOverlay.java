@@ -33,7 +33,8 @@ public final class KnockoutOverlay {
         if (mc.player == null || mc.getConnection() == null) return;
         boolean down = knocked && mc.options.keyDrop.isDown();
         if (down != lastQ) {
-            KnockoutNetwork.CHANNEL_PLACEHOLDER();
+            lastQ = down;
+            KnockoutNetwork.sendSuicideKey(down);
         }
     }
 
