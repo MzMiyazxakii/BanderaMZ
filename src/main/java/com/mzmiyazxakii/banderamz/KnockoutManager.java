@@ -2,14 +2,19 @@ package com.mzmiyazxakii.banderamz;
 
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingHealEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
+import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.entity.item.ItemTossEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -24,16 +29,19 @@ import java.util.Set;
 
 @Mod.EventBusSubscriber(modid = BanderaMZ.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class KnockoutManager {
-    private static final int KNOCKOUT_TICKS = 60 * 20;
+    private static final int KNOCKOUT_TICKS = 30 * 20;
     private static final int REVIVE_TICKS = 5 * 20;
     private static final int SUICIDE_TICKS = 3 * 20;
     private static final int SUICIDE_HEARTBEAT_TIMEOUT = 5;
     private static final float KNOCKOUT_HEALTH = 1.0F;
+    private static final String PERSISTENT_KNOCKOUT_TICKS = "banderamz_knockout_remaining";
 
     private static final Map<UUID, Knockout> KNOCKED = new HashMap<>();
     private static final Map<UUID, Integer> SUICIDE_HOLD = new HashMap<>();
     private static final Map<UUID, Long> SUICIDE_HEARTBEAT = new HashMap<>();
     private static final Set<UUID> FORCED_DEATH = new HashSet<>();
+    private static final DustParticleOptions BLOOD_PARTICLE =
+            new DustParticleOptions(new Vector3f(0.85F, 0.015F, 0.015F), 1.15F);
 
     private KnockoutManager() {}
 
@@ -42,6 +50,18 @@ public final class KnockoutManager {
         UUID helper;
         int reviveProgress;
         int lastSentSecond = -1;
+    }
+
+    private static void applyKnockoutState(ServerPlayer player) {
+        player.setSwimming(false);
+        player.setPose(Pose.SWIMMING);
+        player.setSprinting(false);
+        player.stopUsingItem();
+        if (!player.hasEffect(MobEffects.MOVEMENT_SLOWDOWN)
+                || player.getEffect(MobEffects.MOVEMENT_SLOWDOWN).getAmplifier() < 4
+                || player.getEffect(MobEffects.MOVEMENT_SLOWDOWN).getDuration() < 30) {
+            player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 4, false, false, true));
+        }
     }
 
     @SubscribeEvent
@@ -57,17 +77,11 @@ public final class KnockoutManager {
 
         event.setCanceled(true);
         player.setHealth(KNOCKOUT_HEALTH);
-        // Set the crawl/swimming pose once on entering knockout. Re-applying it
-        // every tick fights vanilla's pose updates and causes visible jitter.
-        // Pose.SWIMMING with the swimming flag OFF is the vanilla ground-crawl
-        // pose. Setting the swimming flag ON makes the renderer rotate the
-        // whole player as if actually swimming in water.
-        player.setSwimming(false);
-        player.setPose(Pose.SWIMMING);
-        player.setSprinting(false);
-        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 2, false, false, true));
-        KNOCKED.put(player.getUUID(), new Knockout());
-        KnockoutNetwork.sendState(player, true, 60);
+        Knockout data = new Knockout();
+        KNOCKED.put(player.getUUID(), data);
+        player.getPersistentData().putInt(PERSISTENT_KNOCKOUT_TICKS, data.remaining);
+        applyKnockoutState(player);
+        KnockoutNetwork.sendState(player, true, 30);
         player.displayClientMessage(Component.literal("Вы в тяжёлом состоянии."), true);
     }
 
@@ -78,18 +92,63 @@ public final class KnockoutManager {
         }
     }
 
+    // Block eating/drinking item use, block interaction, and entity interaction.
     @SubscribeEvent
-    public static void onItemToss(ItemTossEvent event) {
-        if (KNOCKED.containsKey(event.getPlayer().getUUID())) {
+    public static void onKnockedRightClickItem(PlayerInteractEvent.RightClickItem event) {
+        if (KNOCKED.containsKey(event.getEntity().getUUID())) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void onKnockedRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        if (KNOCKED.containsKey(event.getEntity().getUUID())) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void onKnockedLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
+        if (KNOCKED.containsKey(event.getEntity().getUUID())) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void onKnockedEntityInteract(PlayerInteractEvent.EntityInteract event) {
+        if (KNOCKED.containsKey(event.getEntity().getUUID())) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void onKnockedEntityInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
+        if (KNOCKED.containsKey(event.getEntity().getUUID())) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void onKnockedAttack(AttackEntityEvent event) {
+        if (KNOCKED.containsKey(event.getEntity().getUUID())) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void onKnockedBlockBreak(BlockEvent.BreakEvent event) {
+        if (event.getPlayer() != null && KNOCKED.containsKey(event.getPlayer().getUUID())) {
             event.setCanceled(true);
         }
     }
 
     @SubscribeEvent
+    public static void onKnockedBlockPlace(BlockEvent.EntityPlaceEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && KNOCKED.containsKey(player.getUUID())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onItemToss(ItemTossEvent event) {
+        if (KNOCKED.containsKey(event.getPlayer().getUUID())) event.setCanceled(true);
+    }
+
+    // Revive interaction is deliberately allowed for a standing helper.
+    @SubscribeEvent
     public static void onInteract(PlayerInteractEvent.EntityInteract event) {
         if (!(event.getEntity() instanceof ServerPlayer helper)
                 || !(event.getTarget() instanceof ServerPlayer target)
-                || helper == target || !helper.isCrouching()) return;
+                || helper == target || !helper.isCrouching()
+                || KNOCKED.containsKey(helper.getUUID())) return;
         Knockout data = KNOCKED.get(target.getUUID());
         if (data == null || data.helper != null || helper.distanceToSqr(target) > 16.0D) return;
         data.helper = helper.getUUID();
@@ -100,16 +159,38 @@ public final class KnockoutManager {
     }
 
     @SubscribeEvent
+    public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        UUID id = player.getUUID();
+        Knockout data = KNOCKED.get(id);
+        if (data == null && player.getPersistentData().contains(PERSISTENT_KNOCKOUT_TICKS)) {
+            data = new Knockout();
+            data.remaining = Math.max(1, Math.min(KNOCKOUT_TICKS,
+                    player.getPersistentData().getInt(PERSISTENT_KNOCKOUT_TICKS)));
+            KNOCKED.put(id, data);
+        }
+        if (data != null) {
+            player.setHealth(KNOCKOUT_HEALTH);
+            applyKnockoutState(player);
+            KnockoutNetwork.sendState(player, true, Math.max(1, (data.remaining + 19) / 20));
+        }
+    }
+
+    @SubscribeEvent
     public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         UUID id = event.getEntity().getUUID();
-        KNOCKED.remove(id);
+        Knockout data = KNOCKED.get(id);
+        if (data != null) {
+            event.getEntity().getPersistentData().putInt(PERSISTENT_KNOCKOUT_TICKS, data.remaining);
+            // Keep the knockout record while the player is offline. The countdown pauses.
+        }
         FORCED_DEATH.remove(id);
         SUICIDE_HOLD.remove(id);
         SUICIDE_HEARTBEAT.remove(id);
-        for (Knockout data : KNOCKED.values()) {
-            if (id.equals(data.helper)) {
-                data.helper = null;
-                data.reviveProgress = 0;
+        for (Knockout other : KNOCKED.values()) {
+            if (id.equals(other.helper)) {
+                other.helper = null;
+                other.reviveProgress = 0;
             }
         }
     }
@@ -121,9 +202,6 @@ public final class KnockoutManager {
             SUICIDE_HEARTBEAT.remove(id);
             return;
         }
-
-        // The client sends a small heartbeat while Q remains physically held.
-        // A dropped packet cannot reset the counter; a real release or timeout can.
         SUICIDE_HOLD.putIfAbsent(id, 0);
         SUICIDE_HEARTBEAT.put(id, player.serverLevel().getGameTime());
     }
@@ -132,6 +210,7 @@ public final class KnockoutManager {
         UUID id = player.getUUID();
         SUICIDE_HOLD.remove(id);
         SUICIDE_HEARTBEAT.remove(id);
+        player.getPersistentData().remove(PERSISTENT_KNOCKOUT_TICKS);
         KnockoutNetwork.sendState(player, false, 0);
         FORCED_DEATH.add(id);
         player.kill();
@@ -146,20 +225,18 @@ public final class KnockoutManager {
         while (iterator.hasNext()) {
             Map.Entry<UUID, Knockout> entry = iterator.next();
             ServerPlayer victim = server.getPlayerList().getPlayer(entry.getKey());
-            if (victim == null) {
-                iterator.remove();
-                SUICIDE_HOLD.remove(entry.getKey());
-                SUICIDE_HEARTBEAT.remove(entry.getKey());
-                continue;
-            }
+            if (victim == null) continue;
 
             Knockout data = entry.getValue();
-            if (victim.isSwimming()) victim.setSwimming(false);
-            if (victim.getPose() != Pose.SWIMMING) victim.setPose(Pose.SWIMMING);
-            victim.setSprinting(false);
-            if (!victim.hasEffect(MobEffects.MOVEMENT_SLOWDOWN)
-                    || victim.getEffect(MobEffects.MOVEMENT_SLOWDOWN).getDuration() < 30) {
-                victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 2, false, false, true));
+            applyKnockoutState(victim);
+            victim.getPersistentData().putInt(PERSISTENT_KNOCKOUT_TICKS, data.remaining);
+
+            // Red dust particles around the downed player are emitted by the server,
+            // so every tracking client sees the same blood effect.
+            if (data.remaining % 5 == 0) {
+                Vec3 pos = victim.position();
+                victim.serverLevel().sendParticles(BLOOD_PARTICLE,
+                        pos.x, pos.y + 0.12D, pos.z, 5, 0.28D, 0.06D, 0.28D, 0.015D);
             }
 
             Integer held = SUICIDE_HOLD.get(victim.getUUID());
@@ -193,6 +270,7 @@ public final class KnockoutManager {
                         victim.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
                         victim.setSwimming(false);
                         victim.setPose(Pose.STANDING);
+                        victim.getPersistentData().remove(PERSISTENT_KNOCKOUT_TICKS);
                         iterator.remove();
                         SUICIDE_HOLD.remove(victim.getUUID());
                         SUICIDE_HEARTBEAT.remove(victim.getUUID());
@@ -207,6 +285,7 @@ public final class KnockoutManager {
             }
 
             data.remaining--;
+            victim.getPersistentData().putInt(PERSISTENT_KNOCKOUT_TICKS, data.remaining);
             int seconds = Math.max(0, (data.remaining + 19) / 20);
             if (seconds != data.lastSentSecond) {
                 data.lastSentSecond = seconds;
