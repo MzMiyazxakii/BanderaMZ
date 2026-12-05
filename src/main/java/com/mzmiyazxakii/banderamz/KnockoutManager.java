@@ -1,0 +1,164 @@
+package com.mzmiyazxakii.banderamz;
+
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.network.chat.Component;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.UUID;
+
+@Mod.EventBusSubscriber(modid = BanderaMZ.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
+public final class KnockoutManager {
+    private static final int KNOCKOUT_TICKS = 60 * 20;
+    private static final int REVIVE_TICKS = 5 * 20;
+    private static final int SUICIDE_TICKS = 3 * 20;
+    private static final float KNOCKOUT_HEALTH = 10.0F;
+
+    private static final Map<UUID, Knockout> KNOCKED = new HashMap<>();
+    private static final Map<UUID, Integer> SUICIDE_HOLD = new HashMap<>();
+
+    private KnockoutManager() {}
+
+    private static final class Knockout {
+        int remaining = KNOCKOUT_TICKS;
+        UUID helper;
+        int reviveProgress;
+        int lastSentSecond = -1;
+    }
+
+    @SubscribeEvent
+    public static void onLethalDamage(LivingDamageEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || KNOCKED.containsKey(player.getUUID())) return;
+        if (player.isCreative() || player.isSpectator() || player.isInvulnerable()) return;
+        if (player.getHealth() > event.getAmount()) return;
+
+        event.setCanceled(true);
+        player.setHealth(Math.min(KNOCKOUT_HEALTH, player.getMaxHealth()));
+        player.setPose(Pose.SWIMMING);
+        player.setSprinting(false);
+        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 2, false, false, true));
+        KNOCKED.put(player.getUUID(), new Knockout());
+        KnockoutNetwork.sendState(player, true, 60);
+        player.displayClientMessage(Component.literal("Вы в тяжёлом состоянии."), true);
+    }
+
+    @SubscribeEvent
+    public static void onInteract(PlayerInteractEvent.EntityInteract event) {
+        if (!(event.getEntity() instanceof ServerPlayer helper)
+                || !(event.getTarget() instanceof ServerPlayer target)
+                || helper == target || !helper.isCrouching()) return;
+        Knockout data = KNOCKED.get(target.getUUID());
+        if (data == null || data.helper != null || helper.distanceToSqr(target) > 16.0D) return;
+        data.helper = helper.getUUID();
+        data.reviveProgress = 0;
+        helper.displayClientMessage(Component.literal("Вы помогаете поднять игрока. Не отходите."), true);
+        target.displayClientMessage(Component.literal("Вас пытаются поднять!"), true);
+        event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        UUID id = event.getEntity().getUUID();
+        KNOCKED.remove(id);
+        SUICIDE_HOLD.remove(id);
+        for (Knockout data : KNOCKED.values()) {
+            if (id.equals(data.helper)) {
+                data.helper = null;
+                data.reviveProgress = 0;
+            }
+        }
+    }
+
+    public static void setSuicideKey(ServerPlayer player, boolean held) {
+        if (!KNOCKED.containsKey(player.getUUID())) {
+            SUICIDE_HOLD.remove(player.getUUID());
+            return;
+        }
+        if (held) SUICIDE_HOLD.putIfAbsent(player.getUUID(), 0);
+        else SUICIDE_HOLD.remove(player.getUUID());
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        MinecraftServer server = event.getServer();
+        Iterator<Map.Entry<UUID, Knockout>> iterator = KNOCKED.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, Knockout> entry = iterator.next();
+            ServerPlayer victim = server.getPlayerList().getPlayer(entry.getKey());
+            if (victim == null) {
+                iterator.remove();
+                continue;
+            }
+
+            Knockout data = entry.getValue();
+            victim.setPose(Pose.SWIMMING);
+            victim.setSprinting(false);
+            if (!victim.hasEffect(MobEffects.MOVEMENT_SLOWDOWN)
+                    || victim.getEffect(MobEffects.MOVEMENT_SLOWDOWN).getDuration() < 30) {
+                victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 2, false, false, true));
+            }
+
+            Integer held = SUICIDE_HOLD.get(victim.getUUID());
+            if (held != null) {
+                int next = held + 1;
+                SUICIDE_HOLD.put(victim.getUUID(), next);
+                if (next >= SUICIDE_TICKS) {
+                    SUICIDE_HOLD.remove(victim.getUUID());
+                    iterator.remove();
+                    KnockoutNetwork.sendState(victim, false, 0);
+                    victim.kill();
+                    continue;
+                }
+            }
+
+            if (data.helper != null) {
+                ServerPlayer helper = server.getPlayerList().getPlayer(data.helper);
+                if (helper != null && helper.isAlive() && helper.isCrouching()
+                        && helper.distanceToSqr(victim) <= 16.0D) {
+                    data.reviveProgress++;
+                    if (data.reviveProgress >= REVIVE_TICKS) {
+                        helper.sendSystemMessage(Component.literal("Игрок поднят."));
+                        victim.sendSystemMessage(Component.literal("Вас подняли."));
+                        victim.setHealth(KNOCKOUT_HEALTH);
+                        victim.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+                        victim.setPose(Pose.STANDING);
+                        iterator.remove();
+                        SUICIDE_HOLD.remove(victim.getUUID());
+                        KnockoutNetwork.sendState(victim, false, 0);
+                        continue;
+                    }
+                } else {
+                    data.helper = null;
+                    data.reviveProgress = 0;
+                    if (helper != null) helper.sendSystemMessage(Component.literal("Подъём прерван."));
+                }
+            }
+
+            data.remaining--;
+            int seconds = Math.max(0, (data.remaining + 19) / 20);
+            if (seconds != data.lastSentSecond) {
+                data.lastSentSecond = seconds;
+                KnockoutNetwork.sendState(victim, true, seconds);
+            }
+            if (data.remaining <= 0) {
+                iterator.remove();
+                SUICIDE_HOLD.remove(victim.getUUID());
+                KnockoutNetwork.sendState(victim, false, 0);
+                victim.kill();
+            }
+        }
+    }
+}
