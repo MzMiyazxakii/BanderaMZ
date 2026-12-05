@@ -1,6 +1,7 @@
 package com.mzmiyazxakii.banderamz.client;
 
-import com.mzmiyazxakii.banderamz.BanderaMZ;\nimport com.mzmiyazxakii.banderamz.PlayerNameColors;
+import com.mzmiyazxakii.banderamz.BanderaMZ;
+import com.mzmiyazxakii.banderamz.PlayerNameColors;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
