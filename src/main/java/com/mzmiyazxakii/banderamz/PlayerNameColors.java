@@ -56,7 +56,15 @@ public final class PlayerNameColors {
         }
     }
 
-    public static int colorForName(String name) {\n        if (name.equalsIgnoreCase("zxcg0t1a")) return 0xFFAA00FF;\n        if (name.equalsIgnoreCase("PuffyKitten9314")) return 0xFF5555FF;\n        if (name.equalsIgnoreCase("Scredstorm")) return 0xFFFF5555;\n        if (name.equalsIgnoreCase("MiYaZakii__")) return 0xFF55FF55;\n        return -1;\n    }\n\n    private static ChatFormatting colorFor(String name) {
+    public static int colorForName(String name) {
+        if (name.equalsIgnoreCase("zxcg0t1a")) return 0xFFAA00FF;
+        if (name.equalsIgnoreCase("PuffyKitten9314")) return 0xFF5555FF;
+        if (name.equalsIgnoreCase("Scredstorm")) return 0xFFFF5555;
+        if (name.equalsIgnoreCase("MiYaZakii__")) return 0xFF55FF55;
+        return -1;
+    }
+
+    private static ChatFormatting colorFor(String name) {
         if (name.equalsIgnoreCase("zxcg0t1a")) return ChatFormatting.DARK_PURPLE;
         if (name.equalsIgnoreCase("PuffyKitten9314")) return ChatFormatting.BLUE;
         if (name.equalsIgnoreCase("Scredstorm")) return ChatFormatting.RED;
