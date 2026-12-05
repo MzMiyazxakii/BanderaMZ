@@ -2,6 +2,7 @@ package com.mzmiyazxakii.banderamz.client;
 
 import com.mzmiyazxakii.banderamz.BanderaMZ;
 import com.mzmiyazxakii.banderamz.KnockoutNetwork;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraftforge.api.distmarker.Dist;
@@ -23,7 +24,14 @@ public final class KnockoutOverlay {
     public static void setState(boolean state, int remainingSeconds) {
         knocked = state;
         seconds = remainingSeconds;
-        if (!state) lastQ = false;
+        if (!state) {
+            lastQ = false;
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player != null) {
+                if (mc.player.isSwimming()) mc.player.setSwimming(false);
+                if (mc.player.getPose() == Pose.SWIMMING) mc.player.setPose(Pose.STANDING);
+            }
+        }
     }
 
     @SubscribeEvent
@@ -31,6 +39,11 @@ public final class KnockoutOverlay {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.getConnection() == null) return;
+
+        if (knocked) {
+            if (mc.player.isSwimming()) mc.player.setSwimming(false);
+            if (mc.player.getPose() != Pose.SWIMMING) mc.player.setPose(Pose.SWIMMING);
+        }
 
         boolean down = knocked
                 && GLFW.glfwGetKey(mc.getWindow().getWindow(), GLFW.GLFW_KEY_Q) == GLFW.GLFW_PRESS;
