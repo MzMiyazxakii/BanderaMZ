@@ -19,7 +19,7 @@ public final class ProtectionEvents {
         "time", "weather", "gamerule", "difficulty", "defaultgamemode",
         "spawnpoint", "setworldspawn", "fill", "setblock", "clone",
         "forceload", "locate", "place", "damage", "attribute", "ride",
-        "spectate", "op", "deop", "ban", "ban-ip", "pardon", "pardon-ip",
+        "spectate", "execute", "function", "schedule", "data", "advancement", "recipe",\n        "worldborder", "bossbar", "team", "op", "deop", "ban", "ban-ip", "pardon", "pardon-ip",
         "kick", "whitelist", "publish", "stop", "reload", "save-all"
     );
 
