@@ -107,7 +107,7 @@ public final class PlayerListOverlay {
         ResourceLocation skin = player.getSkinLocation();
         RenderSystem.enableBlend();
         gui.blit(skin, x + 3, y + 2, 8, 8, 8, 8, 64, 64);
-        gui.blit(skin, x + 3, y + (height - 16) / 2, 40, 8, 8, 8, 64, 64);
+        gui.blit(skin, x + 3, y + 2, 40, 8, 8, 8, 64, 64);
         RenderSystem.disableBlend();
 
         int nameColor = PlayerNameColors.colorForName(name);
