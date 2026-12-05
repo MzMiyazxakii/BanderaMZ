@@ -30,6 +30,10 @@ public final class KnockoutNetwork {
             KnockoutStatePacket::decode, KnockoutStatePacket::handle);
     }
 
+    public static void sendSuicideKey(boolean held) {
+        CHANNEL.sendToServer(new SuicideKeyPacket(held));
+    }
+
     public static void sendState(ServerPlayer player, boolean knocked, int seconds) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new KnockoutStatePacket(knocked, seconds));
     }
