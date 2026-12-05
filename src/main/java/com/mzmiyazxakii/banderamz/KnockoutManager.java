@@ -2,6 +2,7 @@ package com.mzmiyazxakii.banderamz;
 
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -10,6 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
 import net.minecraftforge.event.entity.living.LivingHealEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -50,6 +52,7 @@ public final class KnockoutManager {
         UUID helper;
         int reviveProgress;
         int lastSentSecond = -1;
+        Vec3 waterLockPosition;
     }
 
     private static void applyKnockoutState(ServerPlayer player) {
@@ -73,16 +76,33 @@ public final class KnockoutManager {
             return;
         }
         if (player.isCreative() || player.isSpectator() || player.isInvulnerable()) return;
+        // Lava is always fatal: do not intercept lethal lava damage with knockout.
+        if (player.isInLava()) return;
         if (player.getHealth() > event.getAmount()) return;
 
         event.setCanceled(true);
         player.setHealth(KNOCKOUT_HEALTH);
         Knockout data = new Knockout();
         KNOCKED.put(player.getUUID(), data);
+        // Immediately drop every mob's current aggro on the newly downed player.
+        for (Mob mob : player.level().getEntitiesOfClass(Mob.class,
+                player.getBoundingBox().inflate(32.0D), candidate -> candidate.getTarget() == player)) {
+            mob.setTarget(null);
+            mob.getNavigation().stop();
+        }
         player.getPersistentData().putInt(PERSISTENT_KNOCKOUT_TICKS, data.remaining);
         applyKnockoutState(player);
         KnockoutNetwork.sendState(player, true, 30);
         player.displayClientMessage(Component.literal("Вы в тяжёлом состоянии."), true);
+    }
+
+    // Hostile mobs must not reacquire a player while that player is knocked out.
+    @SubscribeEvent
+    public static void onMobTargetChange(LivingChangeTargetEvent event) {
+        if (event.getNewTarget() instanceof ServerPlayer player
+                && KNOCKED.containsKey(player.getUUID())) {
+            event.setCanceled(true);
+        }
     }
 
     @SubscribeEvent
@@ -229,6 +249,16 @@ public final class KnockoutManager {
 
             Knockout data = entry.getValue();
             applyKnockoutState(victim);
+            // Lock the downed player to one position while submerged.
+            if (victim.isInWater()) {
+                if (data.waterLockPosition == null) data.waterLockPosition = victim.position();
+                Vec3 lock = data.waterLockPosition;
+                victim.teleportTo(lock.x, lock.y, lock.z);
+                victim.setDeltaMovement(Vec3.ZERO);
+                victim.hurtMarked = true;
+            } else {
+                data.waterLockPosition = null;
+            }
             victim.getPersistentData().putInt(PERSISTENT_KNOCKOUT_TICKS, data.remaining);
 
             // Red dust particles around the downed player are emitted by the server,
