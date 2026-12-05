@@ -40,6 +40,12 @@ public final class PlayerListOverlay {
             return;
         }
 
+        // Forge fires the overlay event even while the vanilla player list is hidden.
+        // Keep the custom panel strictly tied to the physical Tab key.
+        if (!minecraft.options.keyPlayerList.isDown()) {
+            return;
+        }
+
         event.setCanceled(true);
         GuiGraphics gui = event.getGuiGraphics();
         Collection<PlayerInfo> players = minecraft.getConnection().getOnlinePlayers();
