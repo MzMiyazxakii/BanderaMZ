@@ -31,7 +31,8 @@ public final class KnockoutOverlay {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.getConnection() == null) return;
-        boolean down = knocked && mc.options.keyDrop.isDown();
+        boolean down = knocked
+                && GLFW.glfwGetKey(mc.getWindow().getWindow(), GLFW.GLFW_KEY_Q) == GLFW.GLFW_PRESS;
         if (down != lastQ) {
             lastQ = down;
             KnockoutNetwork.sendSuicideKey(down);
@@ -49,6 +50,7 @@ public final class KnockoutOverlay {
         gui.fill(0, 0, w, h, 0x77000000);
         String label = "ВЫ В ТЯЖЁЛОМ СОСТОЯНИИ";
         String timer = "До смерти: " + seconds + " сек.";
+        gui.drawString(mc.font, "Зажмите Q чтоб умереть", 8, 8, 0xFFFF7777, true);
         gui.drawCenteredString(mc.font, label, w / 2, h - 58, 0xFFFF5555);
         gui.drawCenteredString(mc.font, timer, w / 2, h - 44, 0xFFFFFFFF);
     }
