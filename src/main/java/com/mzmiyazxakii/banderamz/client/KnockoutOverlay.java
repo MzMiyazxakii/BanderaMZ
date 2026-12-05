@@ -1,0 +1,54 @@
+package com.mzmiyazxakii.banderamz.client;
+
+import com.mzmiyazxakii.banderamz.BanderaMZ;
+import com.mzmiyazxakii.banderamz.KnockoutNetwork;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.RenderGuiOverlayEvent;
+import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import org.lwjgl.glfw.GLFW;
+
+@Mod.EventBusSubscriber(modid = BanderaMZ.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
+public final class KnockoutOverlay {
+    private static boolean knocked;
+    private static int seconds;
+    private static boolean lastQ;
+
+    private KnockoutOverlay() {}
+
+    public static void setState(boolean state, int remainingSeconds) {
+        knocked = state;
+        seconds = remainingSeconds;
+        if (!state) lastQ = false;
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.getConnection() == null) return;
+        boolean down = knocked && mc.options.keyDrop.isDown();
+        if (down != lastQ) {
+            KnockoutNetwork.CHANNEL_PLACEHOLDER();
+        }
+    }
+
+    @SubscribeEvent
+    public static void onOverlay(RenderGuiOverlayEvent.Post event) {
+        if (!knocked || !event.getOverlay().id().equals(VanillaGuiOverlay.HOTBAR.id())) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        GuiGraphics gui = event.getGuiGraphics();
+        int w = mc.getWindow().getGuiScaledWidth();
+        int h = mc.getWindow().getGuiScaledHeight();
+        gui.fill(0, 0, w, h, 0x77000000);
+        String label = "ВЫ В ТЯЖЁЛОМ СОСТОЯНИИ";
+        String timer = "До смерти: " + seconds + " сек.";
+        gui.drawCenteredString(mc.font, label, w / 2, h - 58, 0xFFFF5555);
+        gui.drawCenteredString(mc.font, timer, w / 2, h - 44, 0xFFFFFFFF);
+    }
+}
