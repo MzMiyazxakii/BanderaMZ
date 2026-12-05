@@ -13,7 +13,7 @@ import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-import java.util.List;
+import java.util.Collection;
 
 /**
  * Replaces the vanilla player list with the BanderaMZ card layout.
@@ -41,7 +41,7 @@ public final class PlayerListOverlay {
 
         event.setCanceled(true);
         GuiGraphics gui = event.getGuiGraphics();
-        List<PlayerInfo> players = minecraft.getConnection().getOnlinePlayers();
+        Collection<PlayerInfo> players = minecraft.getConnection().getOnlinePlayers();
         int screenWidth = minecraft.getWindow().getGuiScaledWidth();
         int screenHeight = minecraft.getWindow().getGuiScaledHeight();
 
@@ -56,7 +56,7 @@ public final class PlayerListOverlay {
         }
 
         for (int i = 0; i < count; i++) {
-            drawPlayerCard(gui, minecraft, players.get(i), left, top + i * (CARD_HEIGHT + CARD_GAP));
+            drawPlayerCard(gui, minecraft, players.stream().skip(i).findFirst().orElseThrow(), left, top + i * (CARD_HEIGHT + CARD_GAP));
         }
 
         if (players.size() > MAX_VISIBLE) {
