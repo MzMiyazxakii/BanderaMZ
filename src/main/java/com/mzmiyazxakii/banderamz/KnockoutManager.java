@@ -19,6 +19,8 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
+import java.util.HashSet;
+import java.util.Set;
 
 @Mod.EventBusSubscriber(modid = BanderaMZ.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class KnockoutManager {
@@ -31,6 +33,7 @@ public final class KnockoutManager {
     private static final Map<UUID, Knockout> KNOCKED = new HashMap<>();
     private static final Map<UUID, Integer> SUICIDE_HOLD = new HashMap<>();
     private static final Map<UUID, Long> SUICIDE_HEARTBEAT = new HashMap<>();
+    private static final Set<UUID> FORCED_DEATH = new HashSet<>();
 
     private KnockoutManager() {}
 
@@ -44,6 +47,7 @@ public final class KnockoutManager {
     @SubscribeEvent
     public static void onLethalDamage(LivingDamageEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (FORCED_DEATH.remove(player.getUUID())) return;
         if (KNOCKED.containsKey(player.getUUID())) {
             event.setCanceled(true);
             return;
@@ -99,6 +103,7 @@ public final class KnockoutManager {
     public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         UUID id = event.getEntity().getUUID();
         KNOCKED.remove(id);
+        FORCED_DEATH.remove(id);
         SUICIDE_HOLD.remove(id);
         SUICIDE_HEARTBEAT.remove(id);
         for (Knockout data : KNOCKED.values()) {
@@ -123,6 +128,15 @@ public final class KnockoutManager {
         SUICIDE_HEARTBEAT.put(id, player.serverLevel().getGameTime());
     }
 
+    private static void finishKnockoutDeath(ServerPlayer player) {
+        UUID id = player.getUUID();
+        SUICIDE_HOLD.remove(id);
+        SUICIDE_HEARTBEAT.remove(id);
+        KnockoutNetwork.sendState(player, false, 0);
+        FORCED_DEATH.add(id);
+        player.kill();
+    }
+
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
@@ -140,8 +154,8 @@ public final class KnockoutManager {
             }
 
             Knockout data = entry.getValue();
-            // Do not force the pose every tick: vanilla can keep the swimming
-            // crawl pose itself after the one-time transition above.
+            if (victim.isSwimming()) victim.setSwimming(false);
+            if (victim.getPose() != Pose.SWIMMING) victim.setPose(Pose.SWIMMING);
             victim.setSprinting(false);
             if (!victim.hasEffect(MobEffects.MOVEMENT_SLOWDOWN)
                     || victim.getEffect(MobEffects.MOVEMENT_SLOWDOWN).getDuration() < 30) {
@@ -161,8 +175,7 @@ public final class KnockoutManager {
                         SUICIDE_HOLD.remove(victim.getUUID());
                         SUICIDE_HEARTBEAT.remove(victim.getUUID());
                         iterator.remove();
-                        KnockoutNetwork.sendState(victim, false, 0);
-                        victim.kill();
+                        finishKnockoutDeath(victim);
                         continue;
                     }
                 }
@@ -201,10 +214,7 @@ public final class KnockoutManager {
             }
             if (data.remaining <= 0) {
                 iterator.remove();
-                SUICIDE_HOLD.remove(victim.getUUID());
-                SUICIDE_HEARTBEAT.remove(victim.getUUID());
-                KnockoutNetwork.sendState(victim, false, 0);
-                victim.kill();
+                finishKnockoutDeath(victim);
             }
         }
     }
