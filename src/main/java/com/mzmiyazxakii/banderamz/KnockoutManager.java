@@ -10,6 +10,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.entity.item.ItemTossEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -40,7 +41,11 @@ public final class KnockoutManager {
 
     @SubscribeEvent
     public static void onLethalDamage(LivingDamageEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || KNOCKED.containsKey(player.getUUID())) return;
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (KNOCKED.containsKey(player.getUUID())) {
+            event.setCanceled(true);
+            return;
+        }
         if (player.isCreative() || player.isSpectator() || player.isInvulnerable()) return;
         if (player.getHealth() > event.getAmount()) return;
 
@@ -52,6 +57,13 @@ public final class KnockoutManager {
         KNOCKED.put(player.getUUID(), new Knockout());
         KnockoutNetwork.sendState(player, true, 60);
         player.displayClientMessage(Component.literal("Вы в тяжёлом состоянии."), true);
+    }
+
+    @SubscribeEvent
+    public static void onItemToss(ItemTossEvent event) {
+        if (KNOCKED.containsKey(event.getPlayer().getUUID())) {
+            event.setCanceled(true);
+        }
     }
 
     @SubscribeEvent
