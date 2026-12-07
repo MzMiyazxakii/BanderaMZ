@@ -10,6 +10,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -20,6 +21,9 @@ public class MedkitItem extends Item {
 
     @Override
     public int getUseDuration(ItemStack stack) { return 40; }
+
+    @Override
+    public UseAnim getUseAnimation(ItemStack stack) { return UseAnim.DRINK; }
 
     @Override
     public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity user) {
@@ -43,7 +47,8 @@ public class MedkitItem extends Item {
         @SubscribeEvent
         public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
             if (event.getEntity() instanceof ServerPlayer player) {
-                player.awardRecipes(java.util.Collections.singletonList(new net.minecraft.resources.ResourceLocation(BanderaMZ.MOD_ID, "military_medkit")));
+                player.server.getRecipeManager().byKey(new net.minecraft.resources.ResourceLocation(BanderaMZ.MOD_ID, "military_medkit"))
+                        .ifPresent(recipe -> player.awardRecipes(java.util.Collections.singletonList(recipe)));
             }
         }
     }
