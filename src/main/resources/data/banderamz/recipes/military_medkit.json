@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    { "item": "minecraft:paper" },
+    { "item": "minecraft:paper" },
+    { "tag": "minecraft:wool" },
+    { "tag": "minecraft:wool" },
+    { "item": "minecraft:iron_ingot" },
+    { "item": "minecraft:glass_bottle" }
+  ],
+  "result": { "item": "banderamz:military_medkit", "count": 1 }
+}

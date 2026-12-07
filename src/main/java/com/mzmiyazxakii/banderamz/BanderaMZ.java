@@ -10,6 +10,7 @@ public final class BanderaMZ {
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public BanderaMZ() {
+        ModItems.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
         KnockoutNetwork.register();
         LOGGER.info("BanderaMZ is starting.");
     }
