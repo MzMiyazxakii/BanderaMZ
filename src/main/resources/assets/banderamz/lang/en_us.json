@@ -1,4 +1,12 @@
 {
   "modmenu.nameTranslation.banderamz": "BanderaMZ",
-  "item.banderamz.goting_rifle": "Gotinga Automatic Rifle"
+  "item.banderamz.goting_rifle": "Gotinga Automatic Rifle",
+  "item.banderamz.military_medkit": "Military Medkit",
+  "item.banderamz.goting_ammo": "Gotinga Rifle Cartridge",
+  "item.banderamz.goting_rifle.magazine": "Magazine: %1$s/%2$s",
+  "item.banderamz.goting_rifle.reload_hint": "Shift + Right Click to reload",
+  "message.banderamz.goting_empty": "Magazine empty. Press Shift + Right Click to reload.",
+  "message.banderamz.goting_full": "The magazine is already full.",
+  "message.banderamz.goting_reloaded": "Loaded %1$s cartridges. Magazine: %2$s/30.",
+  "message.banderamz.goting_no_ammo": "No cartridges in inventory."
 }

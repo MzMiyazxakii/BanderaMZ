@@ -1,1 +1,11 @@
-{ "item.banderamz.military_medkit": "Военная аптечка", "item.banderamz.goting_rifle": "Автомат ГоТинга" }
+{
+  "item.banderamz.military_medkit": "Военная аптечка",
+  "item.banderamz.goting_rifle": "Автомат ГоТинга",
+  "item.banderamz.goting_ammo": "Патрон для автомата ГоТинга",
+  "item.banderamz.goting_rifle.magazine": "Магазин: %1$s/%2$s",
+  "item.banderamz.goting_rifle.reload_hint": "Shift + ПКМ — перезарядка",
+  "message.banderamz.goting_empty": "Магазин пуст. Нажми Shift + ПКМ для перезарядки.",
+  "message.banderamz.goting_full": "Магазин уже полный.",
+  "message.banderamz.goting_reloaded": "Заряжено патронов: %1$s. В магазине: %2$s/30.",
+  "message.banderamz.goting_no_ammo": "В инвентаре нет патронов."
+}
